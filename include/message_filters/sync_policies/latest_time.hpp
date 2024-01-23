@@ -108,6 +108,7 @@ struct LatestTime : public PolicyBase<M...>
   : parent_(0),
     ros_clock_{clock}
   {
+    rates_.resize(RealTypeCount::value, Rate(rclcpp::Time(0L, ros_clock_->get_clock_type())));
   }
 
   LatestTime(const LatestTime & e)
@@ -132,6 +133,8 @@ struct LatestTime : public PolicyBase<M...>
 
   void setRateConfigPerMessage(const std::vector<RateConfig> & configs)
   {
+    RCUTILS_ASSERT(configs.size() == RealTypeCount::value);
+    RCUTILS_LOG_ERROR("RateConfig vector size != number of topics -- using defaults");
     rate_configs_.assign(configs.begin(), configs.end());
   }
 
@@ -191,13 +194,13 @@ private:
           error_ema_alpha,
           rate_step_change_margin_factor) = rate_configs_[0U];
       }
-      rates_.emplace_back(
+      rates_[i] = Rate(
         ros_clock_->now(),
         rate_ema_alpha,
         error_ema_alpha,
         rate_step_change_margin_factor);
     } else {
-      rates_.emplace_back(ros_clock_->now());
+      rates_[i] = Rate(ros_clock_->now());
     }
   }
 
