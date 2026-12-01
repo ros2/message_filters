@@ -57,7 +57,7 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_gtest)
 
-  ament_add_gtest(${PROJECT_NAME}-test_policies
+  ament_add_ros_isolated_gtest(${PROJECT_NAME}-test_policies
     test/test_main.cpp
     test/test_exact_time_policy.cpp
     test/test_approximate_time_policy.cpp
