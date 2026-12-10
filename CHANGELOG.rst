@@ -2,6 +2,18 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Use the offset stamp for the new message in ApproximateTimeSynchronizer (backport `#358 <https://github.com/ros2/message_filters/issues/358>`_) (`#359 <https://github.com/ros2/message_filters/issues/359>`_)
+  The new message is stored under its stamp minus queue_offset, but the
+  candidate set used the raw stamp for it. The tolerance check and the
+  lookup then failed whenever the message from an offset input arrived
+  after its partners, so those sets were never signalled.
+  (cherry picked from commit bc28d4e7504f602c46734214c4a4d79737a557c0)
+  Co-authored-by: Rahul Seervi <156231451+Rahul-cs50@users.noreply.github.com>
+  Co-authored-by: Alejandro Hernandez Cordero <ahcorde@gmail.com>
+* Contributors: mergify[bot]
+
 7.4.3 (2026-10-23)
 ------------------
 * Fix Subscriber with rclcpp::TypeAdapter (backport `#344 <https://github.com/ros2/message_filters/issues/344>`_) (`#348 <https://github.com/ros2/message_filters/issues/348>`_)
