@@ -195,32 +195,31 @@ class TimeSynchronizer(SimpleFilter):
                 'time_getter could not extract a timestamp from the message; '
                 'use ApproximateTimeSynchronizer with "allow_headerless=True" '
                 'or provide a custom "time_getter"')
-        self.lock.acquire()
-        msg_buffer[stamp.nanoseconds] = msg
-        while len(msg_buffer) > self.queue_size:
-            del msg_buffer[min(msg_buffer)]
-        # common is the set of timestamps that occur in all queues
-        common = reduce(set.intersection, [set(q) for q in self.queues])
-        signaled_time = None
-        for t in sorted(common):
-            # msgs is list of msgs (one from each queue) with stamp t
-            msgs = [q[t] for q in self.queues]
-            self.signalMessage(*msgs)
-            for q in self.queues:
-                del q[t]
-            signaled_time = t
-            break
+        # Hold the lock with a context manager so that an exception raised
+        # by a user callback cannot leave it held forever.
+        with self.lock:
+            msg_buffer[stamp.nanoseconds] = msg
+            while len(msg_buffer) > self.queue_size:
+                del msg_buffer[min(msg_buffer)]
+            # common is the set of timestamps that occur in all queues
+            common = reduce(set.intersection, [set(q) for q in self.queues])
+            if not common:
+                return
+            signaled_time = min(common)
+            # msgs is list of msgs (one from each queue) with stamp signaled_time.
+            # Take them out of the queues before signalling, so that a set whose
+            # callback raised is not signalled again with the next message.
+            msgs = [q.pop(signaled_time) for q in self.queues]
 
-        # for consistency with the C++ implementation:
-        #     Delete all stored messages with a timestamp
-        #     older than the time of the latest signaled time
-        if signaled_time is not None:
+            # for consistency with the C++ implementation:
+            #     Delete all stored messages with a timestamp
+            #     older than the time of the latest signaled time
             for queue in self.queues:
                 for stamp in list(queue.keys()):
                     if stamp < signaled_time:
                         del queue[stamp]
 
-        self.lock.release()
+            self.signalMessage(*msgs)
 
 
 class ApproximateTimeSynchronizer(TimeSynchronizer):
