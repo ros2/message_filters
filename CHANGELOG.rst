@@ -2,8 +2,8 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+7.4.4 (2026-12-09)
+------------------
 * Use the offset stamp for the new message in ApproximateTimeSynchronizer (backport `#358 <https://github.com/ros2/message_filters/issues/358>`_) (`#359 <https://github.com/ros2/message_filters/issues/359>`_)
   The new message is stored under its stamp minus queue_offset, but the
   candidate set used the raw stamp for it. The tolerance check and the
