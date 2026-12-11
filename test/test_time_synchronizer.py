@@ -152,10 +152,44 @@ class TestDirected(unittest.TestCase):
         assert collector[0] == (x0, x1)
         assert collector[1] == (y0, y1)
 
+    def test_time_synchronizer_callback_raises(self):
+        # An exception raised by a user callback must not leave the lock
+        # held, otherwise every later add() would block forever.
+        filter_0 = MockFilter()
+        filter_1 = MockFilter()
+        ts = TimeSynchronizer([filter_0, filter_1], 10)
+
+        def raising_cb(msg0, msg1):
+            raise RuntimeError('callback failure')
+
+        conn = ts.registerCallback(raising_cb)
+        filter_0.signalMessage(MockMessage(1, 1))
+        with self.assertRaises(RuntimeError):
+            filter_1.signalMessage(MockMessage(1, 2))
+        self.assertFalse(ts.lock.locked())
+
+        # The synchronizer keeps working afterwards, and does not signal
+        # the set whose callback raised a second time
+        ts.unregisterCallback(conn)
+        collector = []
+        ts.registerCallback(
+            functools.partial(
+                self.collector_callback,
+                collector=collector,
+            )
+        )
+        x0 = MockMessage(2, 1)
+        x1 = MockMessage(2, 2)
+        filter_0.signalMessage(x0)
+        self.assertEqual(collector, [])
+        filter_1.signalMessage(x1)
+        self.assertEqual(collector, [(x0, x1)])
+
 
 if __name__ == '__main__':
     suite = unittest.TestSuite()
     suite.addTest(TestDirected('test_time_synchronizer_queue_lentgth'))
     suite.addTest(TestDirected('test_time_synchronizer_drop_old_messages'))
     suite.addTest(TestDirected('test_time_synchronizer_shifted_time_signalling'))
+    suite.addTest(TestDirected('test_time_synchronizer_callback_raises'))
     unittest.TextTestRunner(verbosity=2).run(suite)
