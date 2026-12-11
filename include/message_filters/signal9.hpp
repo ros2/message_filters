@@ -30,6 +30,7 @@
 #define MESSAGE_FILTERS__SIGNAL9_HPP_
 
 
+#include <algorithm>
 #include <functional>
 #include <mutex>
 #include <memory>
