@@ -29,12 +29,7 @@
 #ifndef MESSAGE_FILTERS__SYNC_POLICIES__EXACT_TIME_HPP_
 #define MESSAGE_FILTERS__SYNC_POLICIES__EXACT_TIME_HPP_
 
-<<<<<<< HEAD
-=======
 #include <algorithm>
-#include <cassert>
-#include <cstddef>
->>>>>>> 93c2c06 (Add missing <algorithm> includes (#367))
 #include <cstdint>
 #include <deque>
 #include <map>
