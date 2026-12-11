@@ -2,8 +2,8 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+8.1.0 (2026-12-11)
+------------------
 * Release the TimeSynchronizer lock when a callback raises (`#366 <https://github.com/ros2/message_filters/issues/366>`_)
   TimeSynchronizer.add() took its lock with acquire() and released it at
   the end of the method, so an exception raised by a user callback left
