@@ -2,6 +2,67 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Release the TimeSynchronizer lock when a callback raises (`#366 <https://github.com/ros2/message_filters/issues/366>`_)
+  TimeSynchronizer.add() took its lock with acquire() and released it at
+  the end of the method, so an exception raised by a user callback left
+  the lock held and every later add() blocked forever. Hold it with a
+  context manager, as ApproximateTimeSynchronizer already does.
+  Take the matched set out of the queues before signalling it, so a set
+  whose callback raised is not signalled again with the next message.
+* Run test_policies in an isolated ROS domain (`#364 <https://github.com/ros2/message_filters/issues/364>`_)
+* Stop using deprecated rclpy ROSClock (`#362 <https://github.com/ros2/message_filters/issues/362>`_)
+  `ROSClock` has been deprecated since
+  https://github.com/ros2/rclpy/pull/1627 (Lyrical) in favor of
+  `Clock(clock_type=ClockType.ROS_TIME)`, and it is being removed in
+  Rolling.
+* Use the offset stamp for the new message in ApproximateTimeSynchronizer (`#358 <https://github.com/ros2/message_filters/issues/358>`_)
+  The new message is stored under its stamp minus queue_offset, but the
+  candidate set used the raw stamp for it. The tolerance check and the
+  lookup then failed whenever the message from an offset input arrived
+  after its partners, so those sets were never signalled.
+  Co-authored-by: Alejandro Hernandez Cordero <ahcorde@gmail.com>
+* Remove ROS 1 leftovers (`#357 <https://github.com/ros2/message_filters/issues/357>`_)
+* Keep the Python Cache sorted by time stamp (`#356 <https://github.com/ros2/message_filters/issues/356>`_)
+  Cache.add() said it inserts sorted but appended each message, and the
+  ring buffer dropped the first one received. When messages arrive out of
+  order, getLatestTime(), getOldestTime(), getLast() and
+  getElemBeforeTime() then returned the wrong messages, and the cache
+  could evict a newer message while keeping an older one. The C++ Cache
+  keeps its deque ordered by stamp.
+  Insert at the sorted position with bisect, after any messages with the
+  same stamp, and drop the oldest stamp when the cache is full.
+* 186 (Part 3) Python: Interfaces refactoring. Add few more docstrings. Deprecate some constructor arguments. Raise RuntimeError in Cache. (`#350 <https://github.com/ros2/message_filters/issues/350>`_)
+  * (`#186 <https://github.com/ros2/message_filters/issues/186>`_) Utilities: Add utilities.py file
+  * (`#186 <https://github.com/ros2/message_filters/issues/186>`_) Cache: Add docstings. Throw a RuntimeError when trying to cache a message without a header and with allow_headerless=False. Same behavior as a C++ implementation
+  * (`#186 <https://github.com/ros2/message_filters/issues/186>`_) (Approximate)TimeSynchronizer: Update interfaces in time_synchronizer.py. Add docstrings
+  ---------
+* Use ament_cmake_ros_core::ament_ros_defaults for language standards (`#338 <https://github.com/ros2/message_filters/issues/338>`_) (`#353 <https://github.com/ros2/message_filters/issues/353>`_)
+  Co-authored-by: Aadil Khan <aadilkhan152138@gmail.com>
+* 186 (Part 2) Python: Interfaces refactoring. Docstrings addition. (`#349 <https://github.com/ros2/message_filters/issues/349>`_)
+* Use simulated time in the LatestTime Leading and Trailing tests. (`#352 <https://github.com/ros2/message_filters/issues/352>`_)
+  These two tests drove the LatestTime policy with a wall-clock
+  rclcpp::Rate loop, so the rates the policy measured depended on how
+  precisely the test process was scheduled.  The lateness margin is a
+  multiple of the running error estimate, which becomes very small after
+  a few regular iterations, so a single sleep overshoot on a loaded
+  machine was enough to make the fast input look late, switch the pivot,
+  and publish one extra time.  This showed up as the callback count
+  running one ahead in Rpr__message_filters__ubuntu_resolute_amd64 `#18 <https://github.com/ros2/message_filters/issues/18>`_,
+  and reproduces locally by saturating the CPUs.
+  Drive all four LatestTimePolicy tests from a simulated clock that is
+  advanced by exactly 20ms per iteration, the way the ChangeRate tests
+  already did, and move that setup into the fixture so it is shared.
+  Co-authored-by: Claude Fable 5.1 <noreply@anthropic.com>
+* Remove custom ament_cppcheck usage. (`#351 <https://github.com/ros2/message_filters/issues/351>`_)
+  ament_cppcheck has been effectively dead since 2022, when it was disabled for
+  the 2.x versions having very long scan times.  We haven't seemed to miss it
+  in the intervening 4 years, so I think it is time to stop using it at all.
+  Remove the custom ament_cppcheck setup in this repository.
+* (`#186 <https://github.com/ros2/message_filters/issues/186>`_) Move python filters to their own separate submodules (`#343 <https://github.com/ros2/message_filters/issues/343>`_)
+* Contributors: Aadil Khan, Abderahmane BENALI, Alejandro Hernández Cordero, Chris Lalancette, Christophe Bedard, Pavel Esipov, Rahul Seervi
+
 8.0.5 (2026-10-23)
 ------------------
 * Cleanup headers (`#345 <https://github.com/ros2/message_filters/issues/345>`_)
