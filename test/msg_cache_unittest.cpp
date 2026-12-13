@@ -501,4 +501,36 @@ TEST(Cache, outOfOrderInsertionSorted)
   EXPECT_EQ(data[1]->data, 2);
   EXPECT_EQ(data[2]->data, 3);
 }
+
+TEST(Cache, latePacketOutsideFullWindow)
+{
+  message_filters::Cache<Msg> cache(3);
+  fillCacheEasy(cache, 2, 5);  // 20, 30, 40 seconds
+  EventHelper helper;
+  cache.registerCallback(&EventHelper::cb, &helper);
+  const auto late = buildMsg(10, 1);
+  cache.add(late);
+
+  EXPECT_EQ(helper.event_.getMessage(), late);
+  const auto previous = cache.getElemBeforeTime(rclcpp::Time(25, 0, RCL_ROS_TIME));
+  ASSERT_TRUE(previous);
+  EXPECT_EQ(previous->data, 2);
+  EXPECT_EQ(cache.getOldestTime(), rclcpp::Time(20, 0, RCL_ROS_TIME));
+}
+
+TEST(Cache, clearStartsNewTimeEpoch)
+{
+  message_filters::Cache<Msg> input(1);
+  message_filters::Cache<Msg> cache(input, 1);
+  input.add(buildMsg(40, 4));
+  input.add(buildMsg(10, 1));
+  EXPECT_EQ(cache.getLatestTime(), rclcpp::Time(40, 0, RCL_ROS_TIME));
+
+  cache.clear();
+  input.add(buildMsg(0, 0));
+  EXPECT_EQ(cache.getLatestTime(), rclcpp::Time(0, 0, RCL_ROS_TIME));
+  const auto first = cache.getElemBeforeTime(rclcpp::Time(1, 0, RCL_ROS_TIME));
+  ASSERT_TRUE(first);
+  EXPECT_EQ(first->data, 0);
+}
 }  // namespace

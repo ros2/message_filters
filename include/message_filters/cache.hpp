@@ -52,8 +52,9 @@ namespace message_filters
 /**
  * \brief Stores a time history of messages
  *
- * Given a stream of messages, the most recent N messages are cached in a ring buffer,
- * from which time intervals of the cache can then be retrieved by the client.
+ * Keeps the N most recent messages by timestamp, not arrival order.
+ * An older timestamp alone does not indicate a clock reset. Call clear() when
+ * starting a new time epoch, for example after seeking backwards in a bag.
  *
  * Cache immediately passes messages through to its output connections.
  *
@@ -151,6 +152,13 @@ public:
     cache_size_ = cache_size;
   }
 
+  /// Discard stored messages without disconnecting the input or output callbacks.
+  void clear()
+  {
+    std::lock_guard<std::mutex> lock(cache_lock_);
+    cache_.clear();
+  }
+
   /**
    * \brief Add a message to the cache, and pop off any elements that are too old.
    * This method is registered with a data provider when connectTo is called.
@@ -169,20 +177,23 @@ public:
     {
       std::lock_guard<std::mutex> lock(cache_lock_);
 
-      // Keep popping off old data until we have space for a new msg.
-      // The front of the deque has the oldest elem.
-      while (cache_.size() >= cache_size_) {
+      const rclcpp::Time evt_stamp = getMessageTime(evt);
+      // A late arrival outside the retained window must not evict a newer sample.
+      // Still forward the event to downstream callbacks after releasing the lock.
+      while (cache_.size() > cache_size_) {
         cache_.pop_front();
       }
-
-      // Insert in sorted position using binary search (deque is kept time-ordered).
-      const rclcpp::Time evt_stamp = getMessageTime(evt);
-      auto it = std::lower_bound(
-        cache_.begin(), cache_.end(), evt_stamp,
-        [this](const EventType & e, const rclcpp::Time & t) {
-          return getMessageTime(e) < t;
-        });
-      cache_.insert(it, evt);
+      if (cache_.size() < cache_size_ || evt_stamp >= getMessageTime(cache_.front())) {
+        if (cache_.size() == cache_size_) {
+          cache_.pop_front();
+        }
+        auto it = std::lower_bound(
+          cache_.begin(), cache_.end(), evt_stamp,
+          [this](const EventType & e, const rclcpp::Time & t) {
+            return getMessageTime(e) < t;
+          });
+        cache_.insert(it, evt);
+      }
     }
 
     this->signalMessage(evt);
