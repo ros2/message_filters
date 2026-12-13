@@ -182,8 +182,9 @@ class Cache(SimpleFilter):
         """
         assert from_stamp <= to_stamp
 
-        return [msg for (msg, time) in zip(self.cache_msgs, self.cache_times)
-                if from_stamp <= time <= to_stamp]
+        start = bisect.bisect_left(self.cache_times, from_stamp)
+        end = bisect.bisect_right(self.cache_times, to_stamp, lo=start)
+        return self.cache_msgs[start:end]
 
     def getElemAfterTime(self, stamp: Time) -> Optional[MsgT]:
         """
@@ -194,11 +195,10 @@ class Cache(SimpleFilter):
             or None if no such message exists.
         :rtype: Optional[MsgT]
         """
-        newer = [msg for (msg, time) in zip(self.cache_msgs, self.cache_times)
-                 if time >= stamp]
-        if not newer:
+        index = bisect.bisect_left(self.cache_times, stamp)
+        if index == len(self.cache_times):
             return None
-        return newer[0]
+        return self.cache_msgs[index]
 
     def getElemBeforeTime(self, stamp: Time) -> Optional[MsgT]:
         """
@@ -209,11 +209,10 @@ class Cache(SimpleFilter):
             or None if no such message exists.
         :rtype: Optional[MsgT]
         """
-        older = [msg for (msg, time) in zip(self.cache_msgs, self.cache_times)
-                 if time <= stamp]
-        if not older:
+        index = bisect.bisect_right(self.cache_times, stamp)
+        if index == 0:
             return None
-        return older[-1]
+        return self.cache_msgs[index - 1]
 
     def getLatestTime(self) -> Optional[Time]:
         """

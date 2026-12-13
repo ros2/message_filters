@@ -155,6 +155,25 @@ class TestCache(unittest.TestCase):
             cache.getElemAfterTime(Time(seconds=1.5)).header.stamp,
             Time(seconds=2))
 
+    def test_lookup_boundaries(self):
+        cache = Cache(Subscriber(self.node, String, '/empty'), 4)
+        stamp = Time(seconds=2)
+        self.assertIsNone(cache.getElemBeforeTime(stamp))
+        self.assertIsNone(cache.getElemAfterTime(stamp))
+        self.assertEqual(cache.getInterval(stamp, stamp), [])
+
+        first, later, earlier, second = [AnonymMsg() for _ in range(4)]
+        for msg, seconds in [(first, 2), (later, 3), (earlier, 1), (second, 2)]:
+            msg.header.stamp = Time(seconds=seconds)
+            cache.add(msg)
+
+        # Equal stamps preserve arrival order, including at both interval ends.
+        self.assertIs(cache.getElemAfterTime(stamp), first)
+        self.assertIs(cache.getElemBeforeTime(stamp), second)
+        self.assertEqual(cache.getInterval(stamp, stamp), [first, second])
+        self.assertIsNone(cache.getElemBeforeTime(Time()))
+        self.assertIsNone(cache.getElemAfterTime(Time(seconds=4)))
+
     def test_headerless(self):
         sub = Subscriber(self.node, String, '/empty')
         cache = Cache(sub, 5, allow_headerless=False)
