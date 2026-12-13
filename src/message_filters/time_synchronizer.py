@@ -392,7 +392,9 @@ class ApproximateTimeSynchronizer(TimeSynchronizer):
                 if msg_buffer_index is not None:
                     vv.insert(msg_buffer_index, new_timestamp)
                 qt = list(zip(self.queues, vv))
-                if (((max(vv) - min(vv)) < tolerance_ns) and
+                # A set may spread over the whole tolerance, as in the stamp filter
+                # above and in the C++ approximate policies
+                if (((max(vv) - min(vv)) <= tolerance_ns) and
                    (len([1 for q, t in qt if t not in q]) == 0)):
                     msgs = [q[t] for q, t in qt]
                     self.signalMessage(*msgs)
