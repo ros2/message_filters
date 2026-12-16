@@ -95,7 +95,7 @@ class LatestTimePolicy : public ::testing::Test
 protected:
   rclcpp::Node::SharedPtr node;
   rclcpp::SyncParametersClient::SharedPtr param_client;
-  Sync3 sync;
+  std::unique_ptr<Sync3> sync;
   Helper h;
   std::vector<MsgPtr> p;
   std::vector<MsgPtr> q;
@@ -117,11 +117,6 @@ protected:
     param_client = std::make_shared<rclcpp::SyncParametersClient>(node);
     ASSERT_TRUE(param_client->wait_for_service(std::chrono::seconds(5)));
 
-    sync.registerCallback(
-      std::bind(
-        &Helper::cb, &h, std::placeholders::_1,
-        std::placeholders::_2,
-        std::placeholders::_3));
     p.reserve(12U);
     q.reserve(6U);
     r.reserve(3U);
@@ -138,6 +133,7 @@ protected:
 
   void TearDown()
   {
+    sync.reset();
     executor.reset();
     time_source.reset();
     clock_publisher.reset();
@@ -155,7 +151,12 @@ protected:
     time_source = std::make_unique<rclcpp::TimeSource>();
     time_source->attachNode(node);
     time_source->attachClock(clock);
-    sync.setClock(clock);
+    sync = std::make_unique<Sync3>(Policy3(clock));
+    sync->registerCallback(
+      std::bind(
+        &Helper::cb, &h, std::placeholders::_1,
+        std::placeholders::_2,
+        std::placeholders::_3));
     executor = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
     executor->add_node(node);
   }
@@ -179,12 +180,12 @@ TEST_F(LatestTimePolicy, Leading)
   useSimTime();
   for (std::size_t idx = 0U; idx < 8U; ++idx) {
     if (idx % 2U == 0U) {
-      sync.add<1>(q[idx / 2U]);
+      sync->add<1>(q[idx / 2U]);
     }
     if (idx % 4U == 0U) {
-      sync.add<2>(r[idx / 4U]);
+      sync->add<2>(r[idx / 4U]);
     }
-    sync.add<0>(p[idx]);
+    sync->add<0>(p[idx]);
 
     EXPECT_EQ(h.count_, idx);
     if (idx > 0) {
@@ -206,12 +207,12 @@ TEST_F(LatestTimePolicy, Trailing)
   useSimTime();
   for (std::size_t idx = 0U; idx < 8U; ++idx) {
     if (idx % 2U == 1U) {
-      sync.add<1>(q[(idx - 1U) / 2U]);
+      sync->add<1>(q[(idx - 1U) / 2U]);
     }
     if (idx % 4U == 3U) {
-      sync.add<2>(r[(idx - 3U) / 4U]);
+      sync->add<2>(r[(idx - 3U) / 4U]);
     }
-    sync.add<0>(p[idx]);
+    sync->add<0>(p[idx]);
 
     if (idx > 2U) {
       EXPECT_EQ(h.count_, idx - 2U);
@@ -234,19 +235,19 @@ TEST_F(LatestTimePolicy, ChangeRateLeading)
 
   for (std::size_t idx = 0U; idx < 12U; ++idx) {
     if (idx % 2U == 0U) {
-      sync.add<1>(q[idx / 2U]);
+      sync->add<1>(q[idx / 2U]);
     }
 
     if (idx % 4U == 0U) {
-      sync.add<2>(r[idx / 4U]);
+      sync->add<2>(r[idx / 4U]);
     }
 
     if (idx < 4U) {
-      sync.add<0>(p[idx]);
+      sync->add<0>(p[idx]);
     } else {  // Change rate of p
       if (idx % 3U == 0U) {
         static std::size_t p_idx = 3U;
-        sync.add<0>(p[++p_idx]);
+        sync->add<0>(p[++p_idx]);
       }
     }
 
@@ -290,19 +291,19 @@ TEST_F(LatestTimePolicy, ChangeRateTrailing)
 
   for (std::size_t idx = 0U; idx < 12U; ++idx) {
     if (idx % 2U == 1U) {
-      sync.add<1>(q[(idx - 1U) / 2U]);
+      sync->add<1>(q[(idx - 1U) / 2U]);
     }
 
     if (idx % 4U == 3U) {
-      sync.add<2>(r[(idx - 3U) / 4U]);
+      sync->add<2>(r[(idx - 3U) / 4U]);
     }
 
     if (idx < 4U) {
-      sync.add<0>(p[idx]);
+      sync->add<0>(p[idx]);
     } else {  // Change rate of p (still 1kHz @ idx == 4)
       if (idx % 3U == 1U) {
         static std::size_t p_idx = 3U;
-        sync.add<0>(p[++p_idx]);
+        sync->add<0>(p[++p_idx]);
       }
     }
 
@@ -339,6 +340,90 @@ TEST_F(LatestTimePolicy, ChangeRateTrailing)
       EXPECT_FALSE(h.q_);
       EXPECT_FALSE(h.r_);
     }
+
+    advanceSimTime();
+  }
+}
+
+TEST_F(LatestTimePolicy, SlowestStartsFirst)
+{
+  // The slowest topic (r) delivers two messages before the others deliver any,
+  // and the topics start in the reverse of their channel order.
+  useSimTime();
+
+  MsgPtr last_p, last_q, last_r;
+  for (std::size_t tick = 0U; tick < 14U; ++tick) {
+    if (tick % 4U == 0U) {
+      last_r = std::make_shared<Msg>(); last_r->data = tick;
+      sync->add<2>(last_r);
+    }
+    if (tick >= 5U && tick % 2U == 1U) {
+      last_q = std::make_shared<Msg>(); last_q->data = tick;
+      sync->add<1>(last_q);
+    }
+    if (tick >= 7U) {
+      last_p = std::make_shared<Msg>(); last_p->data = tick;
+      sync->add<0>(last_p);
+    }
+
+    if (tick >= 8U) {
+      // p is the fastest topic and publishes once its rate is known
+      EXPECT_EQ(h.count_, tick - 7U);
+      EXPECT_EQ(h.p_->data, last_p->data);
+      EXPECT_EQ(h.q_->data, last_q->data);
+      EXPECT_EQ(h.r_->data, last_r->data);
+    } else {
+      EXPECT_EQ(h.count_, 0U);
+    }
+
+    advanceSimTime();
+  }
+}
+
+TEST(LatestTimePolicyClock, NullClockConstruction)
+{
+  // Constructing with a null clock must not dereference it.
+  Policy3 policy{rclcpp::Clock::SharedPtr{}};
+  const Policy3::RateConfig config{0.9, 0.3, 10.0};
+  Policy3 shared_policy{rclcpp::Clock::SharedPtr{}, config};
+  Policy3 per_message_policy{rclcpp::Clock::SharedPtr{}, config, config, config};
+}
+
+TEST_F(LatestTimePolicy, RateConfigConstructors)
+{
+  useSimTime();
+
+  const Policy3::RateConfig config{0.9, 0.3, 10.0};
+  Sync3 shared_sync(Policy3(clock, config));
+  Sync3 per_message_sync(Policy3(clock, config, config, config));
+  Helper shared_h;
+  Helper per_message_h;
+  shared_sync.registerCallback(
+    std::bind(
+      &Helper::cb, &shared_h, std::placeholders::_1,
+      std::placeholders::_2,
+      std::placeholders::_3));
+  per_message_sync.registerCallback(
+    std::bind(
+      &Helper::cb, &per_message_h, std::placeholders::_1,
+      std::placeholders::_2,
+      std::placeholders::_3));
+
+  // Same pattern as the "Leading" test
+  for (std::size_t idx = 0U; idx < 8U; ++idx) {
+    if (idx % 2U == 0U) {
+      shared_sync.add<1>(q[idx / 2U]);
+      per_message_sync.add<1>(q[idx / 2U]);
+    }
+    if (idx % 4U == 0U) {
+      shared_sync.add<2>(r[idx / 4U]);
+      per_message_sync.add<2>(r[idx / 4U]);
+    }
+    shared_sync.add<0>(p[idx]);
+    per_message_sync.add<0>(p[idx]);
+
+    EXPECT_EQ(shared_h.count_, idx);
+    EXPECT_EQ(per_message_h.count_, idx);
 
     advanceSimTime();
   }
