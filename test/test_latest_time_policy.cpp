@@ -95,7 +95,7 @@ class LatestTimePolicy : public ::testing::Test
 protected:
   rclcpp::Node::SharedPtr node;
   rclcpp::SyncParametersClient::SharedPtr param_client;
-  Sync3 sync;
+  std::unique_ptr<Sync3> sync;
   Helper h;
   std::vector<MsgPtr> p;
   std::vector<MsgPtr> q;
@@ -117,11 +117,6 @@ protected:
     param_client = std::make_shared<rclcpp::SyncParametersClient>(node);
     ASSERT_TRUE(param_client->wait_for_service(std::chrono::seconds(5)));
 
-    sync.registerCallback(
-      std::bind(
-        &Helper::cb, &h, std::placeholders::_1,
-        std::placeholders::_2,
-        std::placeholders::_3));
     p.reserve(12U);
     q.reserve(6U);
     r.reserve(3U);
@@ -138,6 +133,7 @@ protected:
 
   void TearDown()
   {
+    sync.reset();
     executor.reset();
     time_source.reset();
     clock_publisher.reset();
@@ -155,7 +151,12 @@ protected:
     time_source = std::make_unique<rclcpp::TimeSource>();
     time_source->attachNode(node);
     time_source->attachClock(clock);
-    sync.setClock(clock);
+    sync = std::make_unique<Sync3>(Policy3(clock));
+    sync->registerCallback(
+      std::bind(
+        &Helper::cb, &h, std::placeholders::_1,
+        std::placeholders::_2,
+        std::placeholders::_3));
     executor = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
     executor->add_node(node);
   }
@@ -179,12 +180,12 @@ TEST_F(LatestTimePolicy, Leading)
   useSimTime();
   for (std::size_t idx = 0U; idx < 8U; ++idx) {
     if (idx % 2U == 0U) {
-      sync.add<1>(q[idx / 2U]);
+      sync->add<1>(q[idx / 2U]);
     }
     if (idx % 4U == 0U) {
-      sync.add<2>(r[idx / 4U]);
+      sync->add<2>(r[idx / 4U]);
     }
-    sync.add<0>(p[idx]);
+    sync->add<0>(p[idx]);
 
     EXPECT_EQ(h.count_, idx);
     if (idx > 0) {
@@ -206,12 +207,12 @@ TEST_F(LatestTimePolicy, Trailing)
   useSimTime();
   for (std::size_t idx = 0U; idx < 8U; ++idx) {
     if (idx % 2U == 1U) {
-      sync.add<1>(q[(idx - 1U) / 2U]);
+      sync->add<1>(q[(idx - 1U) / 2U]);
     }
     if (idx % 4U == 3U) {
-      sync.add<2>(r[(idx - 3U) / 4U]);
+      sync->add<2>(r[(idx - 3U) / 4U]);
     }
-    sync.add<0>(p[idx]);
+    sync->add<0>(p[idx]);
 
     if (idx > 2U) {
       EXPECT_EQ(h.count_, idx - 2U);
@@ -232,21 +233,21 @@ TEST_F(LatestTimePolicy, ChangeRateLeading)
 {
   useSimTime();
 
+  std::size_t p_idx = 3U;
   for (std::size_t idx = 0U; idx < 12U; ++idx) {
     if (idx % 2U == 0U) {
-      sync.add<1>(q[idx / 2U]);
+      sync->add<1>(q[idx / 2U]);
     }
 
     if (idx % 4U == 0U) {
-      sync.add<2>(r[idx / 4U]);
+      sync->add<2>(r[idx / 4U]);
     }
 
     if (idx < 4U) {
-      sync.add<0>(p[idx]);
+      sync->add<0>(p[idx]);
     } else {  // Change rate of p
       if (idx % 3U == 0U) {
-        static std::size_t p_idx = 3U;
-        sync.add<0>(p[++p_idx]);
+        sync->add<0>(p[++p_idx]);
       }
     }
 
@@ -288,21 +289,21 @@ TEST_F(LatestTimePolicy, ChangeRateTrailing)
 {
   useSimTime();
 
+  std::size_t p_idx = 3U;
   for (std::size_t idx = 0U; idx < 12U; ++idx) {
     if (idx % 2U == 1U) {
-      sync.add<1>(q[(idx - 1U) / 2U]);
+      sync->add<1>(q[(idx - 1U) / 2U]);
     }
 
     if (idx % 4U == 3U) {
-      sync.add<2>(r[(idx - 3U) / 4U]);
+      sync->add<2>(r[(idx - 3U) / 4U]);
     }
 
     if (idx < 4U) {
-      sync.add<0>(p[idx]);
+      sync->add<0>(p[idx]);
     } else {  // Change rate of p (still 1kHz @ idx == 4)
       if (idx % 3U == 1U) {
-        static std::size_t p_idx = 3U;
-        sync.add<0>(p[++p_idx]);
+        sync->add<0>(p[++p_idx]);
       }
     }
 
@@ -338,6 +339,177 @@ TEST_F(LatestTimePolicy, ChangeRateTrailing)
       EXPECT_FALSE(h.p_);
       EXPECT_FALSE(h.q_);
       EXPECT_FALSE(h.r_);
+    }
+
+    advanceSimTime();
+  }
+}
+
+TEST_F(LatestTimePolicy, SlowestStartsFirst)
+{
+  // The slowest topic (r) delivers two messages before the others deliver any,
+  // and the topics start in the reverse of their channel order.
+  useSimTime();
+
+  MsgPtr last_p, last_q, last_r;
+  for (std::size_t tick = 0U; tick < 14U; ++tick) {
+    if (tick % 4U == 0U) {
+      last_r = std::make_shared<Msg>(); last_r->data = tick;
+      sync->add<2>(last_r);
+    }
+    if (tick >= 5U && tick % 2U == 1U) {
+      last_q = std::make_shared<Msg>(); last_q->data = tick;
+      sync->add<1>(last_q);
+    }
+    if (tick >= 7U) {
+      last_p = std::make_shared<Msg>(); last_p->data = tick;
+      sync->add<0>(last_p);
+    }
+
+    if (tick >= 8U) {
+      // p is the fastest topic and publishes once its rate is known
+      EXPECT_EQ(h.count_, tick - 7U);
+      EXPECT_EQ(h.p_->data, last_p->data);
+      EXPECT_EQ(h.q_->data, last_q->data);
+      EXPECT_EQ(h.r_->data, last_r->data);
+    } else {
+      EXPECT_EQ(h.count_, 0U);
+    }
+
+    advanceSimTime();
+  }
+}
+
+TEST(LatestTimePolicyClock, NullClockConstruction)
+{
+  // Constructing with a null clock must not dereference it.
+  Policy3 policy{rclcpp::Clock::SharedPtr{}};
+  const Policy3::RateConfig config{0.9, 0.3, 10.0};
+  Policy3 shared_policy{rclcpp::Clock::SharedPtr{}, config};
+  Policy3 per_message_policy{rclcpp::Clock::SharedPtr{}, config, config, config};
+}
+
+TEST_F(LatestTimePolicy, RateConfigConstructors)
+{
+  useSimTime();
+
+  const Policy3::RateConfig config{0.9, 0.3, 10.0};
+  Sync3 shared_sync(Policy3(clock, config));
+  Sync3 per_message_sync(Policy3(clock, config, config, config));
+  Helper shared_h;
+  Helper per_message_h;
+  shared_sync.registerCallback(
+    std::bind(
+      &Helper::cb, &shared_h, std::placeholders::_1,
+      std::placeholders::_2,
+      std::placeholders::_3));
+  per_message_sync.registerCallback(
+    std::bind(
+      &Helper::cb, &per_message_h, std::placeholders::_1,
+      std::placeholders::_2,
+      std::placeholders::_3));
+
+  // Same pattern as the "Leading" test
+  for (std::size_t idx = 0U; idx < 8U; ++idx) {
+    if (idx % 2U == 0U) {
+      shared_sync.add<1>(q[idx / 2U]);
+      per_message_sync.add<1>(q[idx / 2U]);
+    }
+    if (idx % 4U == 0U) {
+      shared_sync.add<2>(r[idx / 4U]);
+      per_message_sync.add<2>(r[idx / 4U]);
+    }
+    shared_sync.add<0>(p[idx]);
+    per_message_sync.add<0>(p[idx]);
+
+    EXPECT_EQ(shared_h.count_, idx);
+    EXPECT_EQ(per_message_h.count_, idx);
+
+    advanceSimTime();
+  }
+}
+
+TEST_F(LatestTimePolicy, RateConfigPerMessageType)
+{
+  // Checks that each message type gets its own RateConfig.
+  //
+  // With perfectly regular periods the configs have no effect: the rate settles at exactly
+  // 1 / period whatever rate_ema_alpha is, and the error estimate stays at 0. So p and q both
+  // start with one 2-tick period (25 Hz) followed by 1-tick periods (50 Hz), and get different
+  // rate_ema_alpha values. After their second period the estimated rate is
+  //   rate_ema_alpha * 50 Hz + (1 - rate_ema_alpha) * 25 Hz
+  // i.e. 47.5 Hz for q (alpha 0.9) but only 27.5 Hz for p (alpha 0.1), and q stays ahead of p
+  // from then on. The fastest message type is the pivot, so from tick 4 the callback fires when
+  // q arrives, after p, and carries both of this tick's messages. Had p been given q's config,
+  // p would be the pivot and the callback would carry the previous tick's q.
+  //
+  // Tick-by-tick (r is added first in a tick, then p, then q):
+  //   tick 0: q, then r, initialize. No callback.
+  //   tick 1: p initializes. No callback.
+  //   tick 2: q measures 25 Hz and is the only message type with a rate: callback (p1, q2, r0).
+  //   tick 3: p measures 25 Hz, tying with q; the tie goes to the lower index, so p is the pivot:
+  //           callback (p3, q2, r0). Then q rises to 47.5 Hz and is the pivot: callback
+  //           (p3, q3, r0).
+  //   tick 4: r measures 12.5 Hz, p rises to 27.5 Hz, q (still the fastest) rises to 49.75 Hz:
+  //           one callback, on q, (p4, q4, r4).
+  //   tick 5 onwards: as tick 4, one callback per tick, on q.
+  //
+  // The error estimates start at |25 Hz - 50 Hz| = 25 Hz, so the step-change and lateness
+  // thresholds start at 10 * 25 Hz = 250 Hz. The deviation from 50 Hz is at most 25 Hz and only
+  // shrinks, while each error estimate stays above 0.3 times it, so neither check ever fires.
+  //
+  // q starts before r, and r before p, so filling the rates in arrival order (issue #110) would
+  // give p's slot q's config.
+  useSimTime();
+
+  const Policy3::RateConfig p_config{0.1, 0.3, 10.0};
+  const Policy3::RateConfig q_config{0.9, 0.3, 10.0};
+  const Policy3::RateConfig r_config{0.5, 0.3, 10.0};
+  Sync3 config_sync(Policy3(clock, p_config, q_config, r_config));
+  Helper config_h;
+  config_sync.registerCallback(
+    std::bind(
+      &Helper::cb, &config_h, std::placeholders::_1,
+      std::placeholders::_2,
+      std::placeholders::_3));
+
+  auto make_msg = [](std::size_t data) {
+      MsgPtr msg = std::make_shared<Msg>();
+      msg->data = data;
+      return msg;
+    };
+
+  MsgPtr last_r;
+  for (std::size_t tick = 0U; tick < 12U; ++tick) {
+    if (tick == 0U) {
+      config_sync.add<1>(make_msg(tick));
+      last_r = make_msg(tick);
+      config_sync.add<2>(last_r);
+    } else {
+      if (tick % 4U == 0U) {
+        last_r = make_msg(tick);
+        config_sync.add<2>(last_r);
+      }
+      if (tick != 2U) {
+        config_sync.add<0>(make_msg(tick));
+      }
+      if (tick != 1U) {
+        config_sync.add<1>(make_msg(tick));
+      }
+    }
+
+    if (tick < 2U) {
+      EXPECT_EQ(config_h.count_, 0U);
+    } else if (tick == 2U) {
+      EXPECT_EQ(config_h.count_, 1U);
+      EXPECT_EQ(config_h.p_->data, 1U);
+      EXPECT_EQ(config_h.q_->data, 2U);
+      EXPECT_EQ(config_h.r_->data, 0U);
+    } else {
+      EXPECT_EQ(config_h.count_, tick) << "tick " << tick;
+      EXPECT_EQ(config_h.p_->data, tick) << "tick " << tick;
+      EXPECT_EQ(config_h.q_->data, tick) << "tick " << tick;
+      EXPECT_EQ(config_h.r_->data, last_r->data) << "tick " << tick;
     }
 
     advanceSimTime();
