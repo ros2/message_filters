@@ -233,6 +233,7 @@ TEST_F(LatestTimePolicy, ChangeRateLeading)
 {
   useSimTime();
 
+  std::size_t p_idx = 3U;
   for (std::size_t idx = 0U; idx < 12U; ++idx) {
     if (idx % 2U == 0U) {
       sync->add<1>(q[idx / 2U]);
@@ -246,7 +247,6 @@ TEST_F(LatestTimePolicy, ChangeRateLeading)
       sync->add<0>(p[idx]);
     } else {  // Change rate of p
       if (idx % 3U == 0U) {
-        static std::size_t p_idx = 3U;
         sync->add<0>(p[++p_idx]);
       }
     }
@@ -289,6 +289,7 @@ TEST_F(LatestTimePolicy, ChangeRateTrailing)
 {
   useSimTime();
 
+  std::size_t p_idx = 3U;
   for (std::size_t idx = 0U; idx < 12U; ++idx) {
     if (idx % 2U == 1U) {
       sync->add<1>(q[(idx - 1U) / 2U]);
@@ -302,7 +303,6 @@ TEST_F(LatestTimePolicy, ChangeRateTrailing)
       sync->add<0>(p[idx]);
     } else {  // Change rate of p (still 1kHz @ idx == 4)
       if (idx % 3U == 1U) {
-        static std::size_t p_idx = 3U;
         sync->add<0>(p[++p_idx]);
       }
     }
