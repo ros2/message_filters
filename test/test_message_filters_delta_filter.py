@@ -122,7 +122,7 @@ class TestComparisonFilter(unittest.TestCase):
             message_filter=SimpleFilter()
         )
 
-        cache_filter = Cache(f=comparison_filter, allow_headerless=True)
+        cache_filter = Cache(message_filter=comparison_filter, allow_headerless=True)
 
         self.assertEqual(cache_filter.cache_msgs, [])
 
@@ -142,7 +142,7 @@ class TestDeltaFilter(unittest.TestCase):
         delta_filter = DeltaFilter(
             field_getters=[lambda msg: msg.data]
         )
-        cache_filter = Cache(f=delta_filter, allow_headerless=True)
+        cache_filter = Cache(message_filter=delta_filter, allow_headerless=True)
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = String(data='a')
@@ -163,7 +163,7 @@ class TestDeltaFilter(unittest.TestCase):
                 lambda msg: msg.a,
             ]
         )
-        cache_filter = Cache(f=delta_filter, allow_headerless=True)
+        cache_filter = Cache(message_filter=delta_filter, allow_headerless=True)
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = ColorRGBA(
@@ -197,7 +197,7 @@ class TestPathDeltaFilter(unittest.TestCase):
                 'a',
             ]
         )
-        cache_filter = Cache(f=path_delta_filter, allow_headerless=True)
+        cache_filter = Cache(message_filter=path_delta_filter, allow_headerless=True)
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = ColorRGBA(
