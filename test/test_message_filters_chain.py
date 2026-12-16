@@ -61,11 +61,11 @@ class TestChain(unittest.TestCase):
         chain_filter = Chain()
 
         first_cache_filter = Cache(
-            f=Subscriber(self.node, String, '/empty'),
+            message_filter=Subscriber(self.node, String, '/empty'),
             cache_size=3,
         )
         second_cache_filter = Cache(
-            f=Subscriber(self.node, String, '/empty'),
+            message_filter=Subscriber(self.node, String, '/empty'),
             cache_size=3,
         )
 
