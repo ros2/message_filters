@@ -428,4 +428,91 @@ TEST_F(LatestTimePolicy, RateConfigConstructors)
     advanceSimTime();
   }
 }
+
+TEST_F(LatestTimePolicy, RateConfigPerMessageType)
+{
+  // Checks that each message type gets its own RateConfig.
+  //
+  // With perfectly regular periods the configs have no effect: the rate settles at exactly
+  // 1 / period whatever rate_ema_alpha is, and the error estimate stays at 0. So p and q both
+  // start with one 2-tick period (25 Hz) followed by 1-tick periods (50 Hz), and get different
+  // rate_ema_alpha values. After their second period the estimated rate is
+  //   rate_ema_alpha * 50 Hz + (1 - rate_ema_alpha) * 25 Hz
+  // i.e. 47.5 Hz for q (alpha 0.9) but only 27.5 Hz for p (alpha 0.1), and q stays ahead of p
+  // from then on. The fastest message type is the pivot, so from tick 4 the callback fires when
+  // q arrives, after p, and carries both of this tick's messages. Had p been given q's config,
+  // p would be the pivot and the callback would carry the previous tick's q.
+  //
+  // Tick-by-tick (r is added first in a tick, then p, then q):
+  //   tick 0: q, then r, initialize. No callback.
+  //   tick 1: p initializes. No callback.
+  //   tick 2: q measures 25 Hz and is the only message type with a rate: callback (p1, q2, r0).
+  //   tick 3: p measures 25 Hz, tying with q; the tie goes to the lower index, so p is the pivot:
+  //           callback (p3, q2, r0). Then q rises to 47.5 Hz and is the pivot: callback
+  //           (p3, q3, r0).
+  //   tick 4: r measures 12.5 Hz, p rises to 27.5 Hz, q (still the fastest) rises to 49.75 Hz:
+  //           one callback, on q, (p4, q4, r4).
+  //   tick 5 onwards: as tick 4, one callback per tick, on q.
+  //
+  // The error estimates start at |25 Hz - 50 Hz| = 25 Hz, so the step-change and lateness
+  // thresholds start at 10 * 25 Hz = 250 Hz. The deviation from 50 Hz is at most 25 Hz and only
+  // shrinks, while each error estimate stays above 0.3 times it, so neither check ever fires.
+  //
+  // q starts before r, and r before p, so filling the rates in arrival order (issue #110) would
+  // give p's slot q's config.
+  useSimTime();
+
+  const Policy3::RateConfig p_config{0.1, 0.3, 10.0};
+  const Policy3::RateConfig q_config{0.9, 0.3, 10.0};
+  const Policy3::RateConfig r_config{0.5, 0.3, 10.0};
+  Sync3 config_sync(Policy3(clock, p_config, q_config, r_config));
+  Helper config_h;
+  config_sync.registerCallback(
+    std::bind(
+      &Helper::cb, &config_h, std::placeholders::_1,
+      std::placeholders::_2,
+      std::placeholders::_3));
+
+  auto make_msg = [](std::size_t data) {
+      MsgPtr msg = std::make_shared<Msg>();
+      msg->data = data;
+      return msg;
+    };
+
+  MsgPtr last_r;
+  for (std::size_t tick = 0U; tick < 12U; ++tick) {
+    if (tick == 0U) {
+      config_sync.add<1>(make_msg(tick));
+      last_r = make_msg(tick);
+      config_sync.add<2>(last_r);
+    } else {
+      if (tick % 4U == 0U) {
+        last_r = make_msg(tick);
+        config_sync.add<2>(last_r);
+      }
+      if (tick != 2U) {
+        config_sync.add<0>(make_msg(tick));
+      }
+      if (tick != 1U) {
+        config_sync.add<1>(make_msg(tick));
+      }
+    }
+
+    if (tick < 2U) {
+      EXPECT_EQ(config_h.count_, 0U);
+    } else if (tick == 2U) {
+      EXPECT_EQ(config_h.count_, 1U);
+      EXPECT_EQ(config_h.p_->data, 1U);
+      EXPECT_EQ(config_h.q_->data, 2U);
+      EXPECT_EQ(config_h.r_->data, 0U);
+    } else {
+      EXPECT_EQ(config_h.count_, tick) << "tick " << tick;
+      EXPECT_EQ(config_h.p_->data, tick) << "tick " << tick;
+      EXPECT_EQ(config_h.q_->data, tick) << "tick " << tick;
+      EXPECT_EQ(config_h.r_->data, last_r->data) << "tick " << tick;
+    }
+
+    advanceSimTime();
+  }
+}
 }  // namespace
