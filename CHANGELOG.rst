@@ -2,8 +2,8 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+7.4.5 (2026-12-23)
+------------------
 * Add missing <algorithm> includes (backport `#367 <https://github.com/ros2/message_filters/issues/367>`_) (`#368 <https://github.com/ros2/message_filters/issues/368>`_)
   exact_time.hpp uses std::for_each and signal9.hpp uses std::find without
   including <algorithm>. This breaks the Windows build once the header is
