@@ -2,6 +2,59 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Use message_filter instead of the deprecated f argument in tests (`#372 <https://github.com/ros2/message_filters/issues/372>`_)
+  The Cache f argument was deprecated in favor of message_filter, and the
+  chain and delta filter tests still used it, which made pytest report a
+  DeprecationWarning for each call.
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+* rates\_ vector out of channel order (`#111 <https://github.com/ros2/message_filters/issues/111>`_)
+  * rates\_ vector out of channel order when user-specified RateConfig vector provided
+  * Fix LatestTime rate config handling and add RateConfig constructors
+  Skip slots without a computed rate in find_pivot before using their
+  timestamps, copy rate_configs\_ in the copy assignment operator so
+  configs survive the copy into the Synchronizer, and do not use the
+  clock to build the placeholder rates so construction with a null clock
+  no longer crashes.
+  Add a constructor taking one RateConfig for all message types and a
+  variadic constructor taking one RateConfig per message type; a wrong
+  number of configs is a compile-time error. Deprecate setRateConfig,
+  setRateConfigPerMessage and setClock in favor of passing the configs
+  and clock to the constructor, and have setRateConfigPerMessage log an
+  error instead of applying a vector whose size is neither 1 nor the
+  number of message types.
+  Add a test where the slowest topic delivers twice before the others
+  start, which previously indexed past the end of rates\_, and tests for
+  the new constructors and for construction with a null clock. The test
+  fixture now passes the clock to the constructor instead of calling
+  setClock.
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  * Make the LatestTime ChangeRate tests repeatable
+  ChangeRateLeading and ChangeRateTrailing kept their message index in a
+  function-local static, so it carried over between runs of the same test
+  in one process (e.g. --gtest_repeat), making later runs fail and then
+  index past the end of the message vector. Use a local variable instead.
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  * Test that each message type gets its own LatestTime RateConfig
+  With regular message periods the RateConfigs have no observable effect,
+  so give two message types an irregular start and different
+  rate_ema_alpha values, and check that the one with the higher alpha
+  becomes the pivot. Start the message types out of channel order so that
+  filling the rates in arrival order (`#110 <https://github.com/ros2/message_filters/issues/110>`_) would hand the wrong config
+  to a channel.
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ---------
+  Co-authored-by: Chris Lalancette <clalancette@gmail.com>
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+* Use binary search for Python Cache timestamp queries (`#369 <https://github.com/ros2/message_filters/issues/369>`_)
+  Reuse the timestamp order maintained by Cache.add(). Use the left and right insertion points to keep interval boundaries inclusive and preserve arrival order for duplicate timestamps.
+* Add missing <algorithm> includes (`#367 <https://github.com/ros2/message_filters/issues/367>`_)
+  exact_time.hpp uses std::for_each and signal9.hpp uses std::find without
+  including <algorithm>. This breaks the Windows build once the header is
+  no longer pulled in transitively by the generated message headers.
+* Contributors: Alejandro Hernández Cordero, Chris Lalancette, Drag0nM, andermi
+
 8.1.0 (2026-12-11)
 ------------------
 * Release the TimeSynchronizer lock when a callback raises (`#366 <https://github.com/ros2/message_filters/issues/366>`_)
