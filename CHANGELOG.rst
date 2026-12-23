@@ -2,6 +2,17 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Add missing <algorithm> includes (backport `#367 <https://github.com/ros2/message_filters/issues/367>`_) (`#368 <https://github.com/ros2/message_filters/issues/368>`_)
+  exact_time.hpp uses std::for_each and signal9.hpp uses std::find without
+  including <algorithm>. This breaks the Windows build once the header is
+  no longer pulled in transitively by the generated message headers.
+  (cherry picked from commit 93c2c06055c3fd26f483d7db87a224b7c0d7a8f3)
+  Co-authored-by: Alejandro Hernández Cordero <ahcorde@gmail.com>
+  Co-authored-by: Claude Fable 5.1 <noreply@anthropic.com>
+* Contributors: mergify[bot]
+
 7.4.4 (2026-12-09)
 ------------------
 * Use the offset stamp for the new message in ApproximateTimeSynchronizer (backport `#358 <https://github.com/ros2/message_filters/issues/358>`_) (`#359 <https://github.com/ros2/message_filters/issues/359>`_)
