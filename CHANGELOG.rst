@@ -2,8 +2,8 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+8.1.1 (2026-12-23)
+------------------
 * Use message_filter instead of the deprecated f argument in tests (`#372 <https://github.com/ros2/message_filters/issues/372>`_)
   The Cache f argument was deprecated in favor of message_filter, and the
   chain and delta filter tests still used it, which made pytest report a
