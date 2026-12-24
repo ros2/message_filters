@@ -195,13 +195,13 @@ class ComparisonFilter(SimpleFilter):
 
     def __init__(
         self,
-        comparison_handler: CachedComparisonHandler,
+        comparison_handler: ComparisonHandler,
         message_filter: SimpleFilter | None = None,
     ):
         """
         Construct ComparisonFilter.
 
-        :param comparison_handler: An instance of the CachedComparisonHandler class.
+        :param comparison_handler: An instance of the ComparisonHandler class.
             Is expected implement a ``message_fits`` method. If ``message_fits`` returns ``True``
             for a provided message, that message is considered valid and is passed
             to a next filter if any.
@@ -326,6 +326,24 @@ class PathDeltaFilter(DeltaFilter):
         :rtype: Any
         :raises RuntimeError: If any attribute along the path evaluates to None or doesn't exist.
         """
+        return FieldGetter.get_field_by_path(message=message, field_path=field_path)
+
+
+class FieldGetter:
+
+    @staticmethod
+    def get_field_by_path(message: MsgT, field_path: str) -> Any:
+        """
+        Extract a nested field value from a message using a dot-separated string path.
+
+        Dynamically navigates through the attributes of the message structure.
+
+        :param message: The message object containing the desired field.
+        :param field_path: A dot-separated string path pointing to the target nested field.
+        :return: The extracted field value.
+        :rtype: Any
+        :raises RuntimeError: If any attribute along the path evaluates to None or doesn't exist.
+        """
         res = message
 
         for field_name in field_path.split('.'):
@@ -333,7 +351,7 @@ class PathDeltaFilter(DeltaFilter):
             res = getattr(res, field_name, None)
             if res is None:
                 raise RuntimeError(
-                     f'Unable to access field {field_name!r} of '
-                     f'{prev.__class__.__name__} (full path: {field_path!r})'
+                    f'Unable to access field {field_name!r} of '
+                    f'{prev.__class__.__name__} (full path: {field_path!r})'
                 )
         return res
