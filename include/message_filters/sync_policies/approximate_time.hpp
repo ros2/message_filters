@@ -179,6 +179,19 @@ struct ApproximateTimeBase : public PolicyBase<Ms...>
     } else {
       checkInterMessageBound<i>();
     }
+    // A stalled input may keep process() from running again. With early publication
+    // enabled, use progress on any stream as an estimate of the next message time.
+    if (early_publish_tolerance_.nanoseconds() > 0 && pivot_ != NO_PIVOT) {
+      const auto stamp = TimeGetter<std::tuple_element_t<i, Messages>>::getTime(*evt.getMessage());
+      if (stamp >= candidate_end_ &&
+        (stamp - candidate_end_) * (1 + age_penalty_) >= pivot_time_ - candidate_start_)
+      {
+        publishCandidate();
+        if (num_non_empty_deques_ == N_MESSAGES) {
+          process();
+        }
+      }
+    }
     // Check whether we have more messages than allowed in the queue.
     // Note that during the above call to process(), queue i may contain queue_size_+1 messages.
     std::vector<std::tuple_element_t<i, Events>> & past = std::get<i>(past_);
@@ -217,6 +230,7 @@ struct ApproximateTimeBase : public PolicyBase<Ms...>
   }
 
   /// Accept a buffered candidate within this timestamp span instead of waiting for more input.
+  /// For wider candidates, use progress on any input to estimate the cost of waiting.
   /// Zero (default) disables early publication. This does not limit wall-clock waiting time.
   void setEarlyPublishTolerance(rclcpp::Duration tolerance)
   {

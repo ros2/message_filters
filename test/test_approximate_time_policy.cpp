@@ -551,6 +551,30 @@ TEST(ApproxTimeSync, EarlyPublishUsesBufferedMessages) {
   test.run();
 }
 
+TEST(ApproxTimeSync, ProgressWithMissingStream) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{{t, 0}, {t + step * 10, 1}, {t + step * 20, 1}};
+  const std::vector<TimePair> expected{{t, t + step * 10}};
+  const std::vector<TimePair> none;
+  ApproximateTimeSynchronizerTest normal(input, none, 10);
+  normal.run();
+  ApproximateTimeSynchronizerTest test(input, expected, 10);
+  test.sync_.setEarlyPublishTolerance(step);
+  test.run();
+}
+
+TEST(ApproxTimeSync, ProgressAllowsCloserMatch) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{
+    {t, 0}, {t + step * 10, 1}, {t + step * 12, 1}, {t + step * 10, 0}};
+  const std::vector<TimePair> expected{{t + step * 10, t + step * 10}};
+  ApproximateTimeSynchronizerTest test(input, expected, 10);
+  test.sync_.setEarlyPublishTolerance(step);
+  test.run();
+}
+
 TEST(ApproxTimeSync, EarlyPublishToleranceCopiedIntoSynchronizer) {
   using Policy = message_filters::sync_policies::ApproximateTime<Msg, Msg>;
   Policy policy(10);

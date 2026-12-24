@@ -261,9 +261,12 @@ In C++, ``setEarlyPublishTolerance()`` allows the policy to publish a candidate 
 waiting for another message that might improve the match.
 For example, ``sync.setEarlyPublishTolerance(rclcpp::Duration::from_seconds(0.005))``
 accepts a candidate spanning at most 5 ms after the policy has considered the buffered messages.
-A later message might have provided a closer match.
-Wider candidates still follow the usual search and ``setMaxIntervalDuration()`` still applies.
-The tolerance measures the spread of message timestamps, not elapsed waiting time.
+For wider candidates, the policy continues searching. If one input stalls, it uses
+timestamps on other inputs to estimate the cost of waiting with the configured age penalty.
+It publishes the buffered candidate when this cost outweighs the potential improvement.
+A delayed message on another input might still have provided a closer match.
+``setMaxIntervalDuration()`` still limits the timestamp span of every match.
+No wall-clock timer runs when all inputs stop.
 The default of zero disables early publication.
 
 If not all messages have a header field from which the timestamp could be determined, see below for a workaround. If some messages are of a type that doesn't contain the header field, ``ApproximateTimeSynchronizer`` refuses by default adding such messages. However, its Python version can be constructed with ``allow_headerless=True``, which uses current ROS 2 time in place of any missing header.stamp field:
