@@ -251,6 +251,34 @@ class TestApproxSync(unittest.TestCase):
             self.assertEqual(self.collector, [(msg0, msg1)])
             self.assertFalse(ts.lock.locked())
 
+    def test_approx_spread_equal_to_tolerance(self):
+        # A set whose stamps are exactly tolerance_seconds apart is within the
+        # tolerance, so it must be synchronized. A tolerance of 0 must still
+        # synchronize identical stamps. A larger spread must not be.
+        cases = [
+            (0.0, Time(seconds=1), Time(seconds=1), True),
+            (0.005, Time(seconds=1), Time(seconds=1, nanoseconds=5000000), True),
+            (0.005, Time(seconds=1), Time(seconds=1, nanoseconds=6000000), False),
+        ]
+        for tolerance, stamp0, stamp1, synchronized in cases:
+            for input0_first in (True, False):
+                m0 = MockFilter()
+                m1 = MockFilter()
+                ts = ApproximateTimeSynchronizer([m0, m1], 10, tolerance)
+                ts.registerCallback(self.cb_collector_2msg)
+                self.collector = []
+                msg0 = MockMessage(stamp0, 33)
+                msg1 = MockMessage(stamp1, 34)
+                if input0_first:
+                    m0.signalMessage(msg0)
+                    m1.signalMessage(msg1)
+                else:
+                    m1.signalMessage(msg1)
+                    m0.signalMessage(msg0)
+                expected = [(msg0, msg1)] if synchronized else []
+                self.assertEqual(self.collector, expected,
+                                 f'tolerance {tolerance}, stamps {stamp0} and {stamp1}')
+
     def test_lock_released_when_callback_raises(self):
         # An exception raised by a user callback must not leave the lock
         # held, otherwise every later add() would block forever.
@@ -284,5 +312,6 @@ if __name__ == '__main__':
     suite.addTest(TestApproxSync('test_approx_offset'))
     suite.addTest(TestApproxSync('test_approx_offset_message_arrives_last'))
     suite.addTest(TestApproxSync('test_approx_offset_stamp_below_offset'))
+    suite.addTest(TestApproxSync('test_approx_spread_equal_to_tolerance'))
     suite.addTest(TestApproxSync('test_lock_released_when_callback_raises'))
     unittest.TextTestRunner(verbosity=2).run(suite)
