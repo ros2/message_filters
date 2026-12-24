@@ -503,6 +503,94 @@ TEST(ApproxTimeSync, EarlyPublish) {
 }
 
 
+TEST(ApproxTimeSync, EarlyPublishTolerance) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{{t, 0}, {t + step, 1}};
+  const std::vector<TimePair> none;
+  const std::vector<TimePair> pair{{t, t + step}};
+
+  ApproximateTimeSynchronizerTest defaults(input, none, 10);
+  defaults.run();
+
+  ApproximateTimeSynchronizerTest outside(input, none, 10);
+  outside.sync_.setEarlyPublishTolerance(step - rclcpp::Duration(0, 1));
+  outside.run();
+
+  ApproximateTimeSynchronizerTest boundary(input, pair, 10);
+  boundary.sync_.setEarlyPublishTolerance(step);
+  boundary.run();
+
+  ApproximateTimeSynchronizerTest limited(input, none, 10);
+  limited.sync_.setEarlyPublishTolerance(step);
+  limited.sync_.setMaxIntervalDuration(step - rclcpp::Duration(0, 1));
+  limited.run();
+}
+
+TEST(ApproxTimeSync, WiderCandidatesStillUseNormalSearch) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{{t, 0}, {t + step * 2, 1}, {t + step * 5, 0}};
+  const std::vector<TimePair> output{{t, t + step * 2}};
+
+  ApproximateTimeSynchronizerTest test(input, output, 10);
+  test.sync_.setEarlyPublishTolerance(step);
+  test.run();
+}
+
+TEST(ApproxTimeSync, EarlyPublishUsesBufferedMessages) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{
+    {t, 0}, {t + step, 0}, {t + step * 2, 1}, {t + step * 3, 0}, {t + step * 4, 1}};
+  const std::vector<TimePair> output{
+    {t + step, t + step * 2}, {t + step * 3, t + step * 4}};
+
+  ApproximateTimeSynchronizerTest test(input, output, 10);
+  test.sync_.setEarlyPublishTolerance(step * 2);
+  test.run();
+}
+
+TEST(ApproxTimeSync, ProgressWithMissingStream) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{{t, 0}, {t + step * 10, 1}, {t + step * 20, 1}};
+  const std::vector<TimePair> expected{{t, t + step * 10}};
+  const std::vector<TimePair> none;
+  ApproximateTimeSynchronizerTest normal(input, none, 10);
+  normal.run();
+  ApproximateTimeSynchronizerTest test(input, expected, 10);
+  test.sync_.setEarlyPublishTolerance(step);
+  test.run();
+}
+
+TEST(ApproxTimeSync, ProgressAllowsCloserMatch) {
+  const rclcpp::Time t(0, 0);
+  const rclcpp::Duration step(0, 1000000);
+  const std::vector<TimeAndTopic> input{
+    {t, 0}, {t + step * 10, 1}, {t + step * 12, 1}, {t + step * 10, 0}};
+  const std::vector<TimePair> expected{{t + step * 10, t + step * 10}};
+  ApproximateTimeSynchronizerTest test(input, expected, 10);
+  test.sync_.setEarlyPublishTolerance(step);
+  test.run();
+}
+
+TEST(ApproxTimeSync, EarlyPublishToleranceCopiedIntoSynchronizer) {
+  using Policy = message_filters::sync_policies::ApproximateTime<Msg, Msg>;
+  Policy policy(10);
+  policy.setEarlyPublishTolerance(rclcpp::Duration(0, 1));
+  message_filters::Synchronizer<Policy> sync(policy);
+  int calls = 0;
+  sync.registerCallback([&calls](const MsgConstPtr &, const MsgConstPtr &) {++calls;});
+  auto a = std::make_shared<Msg>();
+  auto b = std::make_shared<Msg>();
+  a->header.stamp = rclcpp::Time(0, 0);
+  b->header.stamp = rclcpp::Time(0, 1);
+  sync.add<0>(a);
+  sync.add<1>(b);
+  EXPECT_EQ(calls, 1);
+}
+
 TEST(ApproxTimeSync, RateBound) {
   // Rate bound A: 1.5
   // Input A:  a..b..c.

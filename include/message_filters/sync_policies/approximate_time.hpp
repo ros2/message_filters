@@ -94,6 +94,7 @@ struct ApproximateTimeBase : public PolicyBase<Ms...>
     num_non_empty_deques_ = rhs.num_non_empty_deques_;
     pivot_time_ = rhs.pivot_time_;
     pivot_ = rhs.pivot_;
+    early_publish_tolerance_ = rhs.early_publish_tolerance_;
     max_interval_duration_ = rhs.max_interval_duration_;
     age_penalty_ = rhs.age_penalty_;
     candidate_start_ = rhs.candidate_start_;
@@ -178,6 +179,19 @@ struct ApproximateTimeBase : public PolicyBase<Ms...>
     } else {
       checkInterMessageBound<i>();
     }
+    // A stalled input may keep process() from running again. With early publication
+    // enabled, use progress on any stream as an estimate of the next message time.
+    if (early_publish_tolerance_.nanoseconds() > 0 && pivot_ != NO_PIVOT) {
+      const auto stamp = TimeGetter<std::tuple_element_t<i, Messages>>::getTime(*evt.getMessage());
+      if (stamp >= candidate_end_ &&
+        (stamp - candidate_end_) * (1 + age_penalty_) >= pivot_time_ - candidate_start_)
+      {
+        publishCandidate();
+        if (num_non_empty_deques_ == N_MESSAGES) {
+          process();
+        }
+      }
+    }
     // Check whether we have more messages than allowed in the queue.
     // Note that during the above call to process(), queue i may contain queue_size_+1 messages.
     std::vector<std::tuple_element_t<i, Events>> & past = std::get<i>(past_);
@@ -213,6 +227,15 @@ struct ApproximateTimeBase : public PolicyBase<Ms...>
     // but most likely a negative age_penalty is a mistake.
     assert(lower_bound >= rclcpp::Duration(0, 0));
     inter_message_lower_bounds_[i] = lower_bound;
+  }
+
+  /// Accept a buffered candidate within this timestamp span instead of waiting for more input.
+  /// For wider candidates, use progress on any input to estimate the cost of waiting.
+  /// Zero (default) disables early publication. This does not limit wall-clock waiting time.
+  void setEarlyPublishTolerance(rclcpp::Duration tolerance)
+  {
+    assert(tolerance >= rclcpp::Duration(0, 0));
+    early_publish_tolerance_ = tolerance;
   }
 
   void setMaxIntervalDuration(rclcpp::Duration max_interval_duration)
@@ -570,6 +593,13 @@ private:
         //       it makes things (a little) easier to understand
         publishCandidate();
       } else if (num_non_empty_deques_ < (uint32_t)N_MESSAGES) {
+        // Only relax optimality after considering the messages already buffered.
+        if (early_publish_tolerance_.nanoseconds() > 0 &&
+          candidate_end_ - candidate_start_ <= early_publish_tolerance_)
+        {
+          publishCandidate();
+          continue;
+        }
         uint32_t num_non_empty_deques_before_virtual_search = num_non_empty_deques_;
 
         // Before giving up, use the rate bounds, if provided, to further try to prove optimality
@@ -629,6 +659,7 @@ private:
   uint32_t pivot_;  // Equal to NO_PIVOT if there is no candidate
   std::mutex data_mutex_;  // Protects all of the above
 
+  rclcpp::Duration early_publish_tolerance_{0, 0};
   rclcpp::Duration max_interval_duration_;  // TODO(anyone): initialize with a parameter
   double age_penalty_;
 
