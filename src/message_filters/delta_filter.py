@@ -32,12 +32,12 @@ from functools import partial
 from typing import Any, Callable
 
 from message_filters.simple_filter import SimpleFilter
-from rclpy.type_support import MsgT
+from rclpy.node import MsgType
 
 
 class ComparisonHandler(ABC):
 
-    def message_fits(self, message: MsgT) -> bool:
+    def message_fits(self, message: MsgType) -> bool:
         raise NotImplementedError()
 
     def do_fields_fit(self, field_a: Any, field_b: Any) -> bool:
@@ -58,9 +58,9 @@ class CachedComparisonHandler(ComparisonHandler):
     def __init__(self):
         super().__init__()
 
-        self._message_cache: MsgT | None = None
+        self._message_cache: MsgType | None = None
 
-    def message_fits(self, message: MsgT) -> bool:
+    def message_fits(self, message: MsgType) -> bool:
         if self._message_cache is None:
             self._message_cache = message
             return True
@@ -102,7 +102,7 @@ class DeltaCompare(CachedComparisonHandler):
 
     def __init__(
         self,
-        field_getters: Callable[[MsgT], Any],
+        field_getters: Callable[[MsgType], Any],
     ):
         """
         Construct DeltaCompare.
@@ -152,11 +152,11 @@ class ComparisonFilter(SimpleFilter):
         self.incoming_connection = None
         self.connectInput(message_filter)
 
-    def add(self, message: MsgT):
+    def add(self, message: MsgType):
         if self.message_fits(message):
             self.signalMessage(message)
 
-    def message_fits(self, message: MsgT):
+    def message_fits(self, message: MsgType):
         return self._comparison_handler.message_fits(message)
 
     def connectInput(self, message_filter):
@@ -179,7 +179,7 @@ class DeltaFilter(ComparisonFilter):
 
     def __init__(
         self,
-        field_getters: list[Callable[[MsgT], Any]],
+        field_getters: list[Callable[[MsgType], Any]],
         message_filter: SimpleFilter | None = None,
     ):
         """
@@ -231,7 +231,7 @@ class PathDeltaFilter(DeltaFilter):
             message_filter=message_filter,
         )
 
-    def get_field_by_path(self, message: MsgT, field_path: str):
+    def get_field_by_path(self, message: MsgType, field_path: str):
         res = message
 
         for field_name in field_path.split('.'):
