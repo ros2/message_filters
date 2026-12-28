@@ -38,7 +38,7 @@ from message_filters.delta_filter import (
     SimpleFilter,
 )
 
-from rclpy.type_support import MsgT
+from rclpy.node import MsgType
 
 from std_msgs.msg import Bool, ColorRGBA, Int32, String
 
@@ -108,7 +108,7 @@ class TestComparisonFilter(unittest.TestCase):
             super().__init__()
             self._compare_result: bool = True
 
-        def message_fits(self, message: MsgT) -> bool:
+        def message_fits(self, message: MsgType) -> bool:
             return self._compare_result
 
         def set_compare_to(self, res: bool):
