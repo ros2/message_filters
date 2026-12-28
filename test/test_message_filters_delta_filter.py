@@ -167,16 +167,16 @@ class TestDeltaFilter(unittest.TestCase):
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = ColorRGBA(
-            r=0,
-            g=0,
-            b=0,
-            a=0
+            r=0.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
         msg_2 = ColorRGBA(
-            r=1,
-            g=0,
-            b=0,
-            a=0
+            r=1.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
 
         delta_filter.add(msg_1)
@@ -201,16 +201,16 @@ class TestPathDeltaFilter(unittest.TestCase):
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = ColorRGBA(
-            r=0,
-            g=0,
-            b=0,
-            a=0
+            r=0.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
         msg_2 = ColorRGBA(
-            r=1,
-            g=0,
-            b=0,
-            a=0
+            r=1.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
 
         path_delta_filter.add(msg_1)
