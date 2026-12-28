@@ -38,7 +38,7 @@ from message_filters.delta_filter import (
     SimpleFilter,
 )
 
-from rclpy.type_support import MsgT
+from rclpy.node import MsgType
 
 from std_msgs.msg import Bool, ColorRGBA, Int32, String
 
@@ -108,7 +108,7 @@ class TestComparisonFilter(unittest.TestCase):
             super().__init__()
             self._compare_result: bool = True
 
-        def message_fits(self, message: MsgT) -> bool:
+        def message_fits(self, message: MsgType) -> bool:
             return self._compare_result
 
         def set_compare_to(self, res: bool):
@@ -167,16 +167,16 @@ class TestDeltaFilter(unittest.TestCase):
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = ColorRGBA(
-            r=0,
-            g=0,
-            b=0,
-            a=0
+            r=0.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
         msg_2 = ColorRGBA(
-            r=1,
-            g=0,
-            b=0,
-            a=0
+            r=1.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
 
         delta_filter.add(msg_1)
@@ -201,16 +201,16 @@ class TestPathDeltaFilter(unittest.TestCase):
         self.assertEqual(cache_filter.cache_msgs, [])
 
         msg_1 = ColorRGBA(
-            r=0,
-            g=0,
-            b=0,
-            a=0
+            r=0.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
         msg_2 = ColorRGBA(
-            r=1,
-            g=0,
-            b=0,
-            a=0
+            r=1.0,
+            g=0.0,
+            b=0.0,
+            a=0.0
         )
 
         path_delta_filter.add(msg_1)
