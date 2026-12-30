@@ -277,6 +277,24 @@ class TestApproxSync(unittest.TestCase):
         m1.signalMessage(msg1)
         self.assertEqual(self.collector, [(msg0, msg1)])
 
+    def test_set_not_signalled_again_when_callback_raises(self):
+        m0 = MockFilter()
+        m1 = MockFilter()
+        ts = ApproximateTimeSynchronizer([m0, m1], 10, 0.1)
+        calls = []
+
+        def raising_cb(msg0, msg1):
+            calls.append((msg0, msg1))
+            raise RuntimeError('callback failure')
+
+        ts.registerCallback(raising_cb)
+        m0.signalMessage(MockMessage(Time(seconds=1.0), 0))
+        with self.assertRaises(RuntimeError):
+            m1.signalMessage(MockMessage(Time(seconds=1.0), 1))
+        # Within the tolerance of the first set, which was already signalled
+        m1.signalMessage(MockMessage(Time(seconds=1.01), 2))
+        self.assertEqual(len(calls), 1)
+
 
 if __name__ == '__main__':
     suite = unittest.TestSuite()
@@ -285,4 +303,5 @@ if __name__ == '__main__':
     suite.addTest(TestApproxSync('test_approx_offset_message_arrives_last'))
     suite.addTest(TestApproxSync('test_approx_offset_stamp_below_offset'))
     suite.addTest(TestApproxSync('test_lock_released_when_callback_raises'))
+    suite.addTest(TestApproxSync('test_set_not_signalled_again_when_callback_raises'))
     unittest.TextTestRunner(verbosity=2).run(suite)
