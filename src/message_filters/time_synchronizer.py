@@ -394,8 +394,8 @@ class ApproximateTimeSynchronizer(TimeSynchronizer):
                 qt = list(zip(self.queues, vv))
                 if (((max(vv) - min(vv)) < tolerance_ns) and
                    (len([1 for q, t in qt if t not in q]) == 0)):
-                    msgs = [q[t] for q, t in qt]
+                    # Take the messages out of the queues before signalling, so that a
+                    # set whose callback raised is not signalled again.
+                    msgs = [q.pop(t) for q, t in qt]
                     self.signalMessage(*msgs)
-                    for q, t in qt:
-                        del q[t]
                     break  # fast finish after the synchronization
