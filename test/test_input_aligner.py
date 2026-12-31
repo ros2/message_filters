@@ -136,6 +136,34 @@ class TestInputAligner(unittest.TestCase):
         aligner.dispatchMessages()
         self.assertEqual(self.callback_content, [1, 2, 3, 4, 5, 6, 7, 8, 9, 9])
 
+    def test_dispatch_equal_stamps_across_inputs(self):
+        aligner = InputAligner(self.timeout, filters=[SimpleFilter(), SimpleFilter()])
+        for i in range(2):
+            aligner.registerCallback(i, self.callback)
+        aligner.add(self.create_msg(Msg1, 5, 1), 0)
+        aligner.add(self.create_msg(Msg2, 5, 2), 1)
+        aligner.add(self.create_msg(Msg2, 6, 3), 1)
+
+        # Dispatch the tie without waiting for a new message on input 0.
+        # Its earlier prediction must still hold back the message at 6 ms.
+        aligner.dispatchMessages()
+        self.assertEqual(self.callback_content, [1, 2])
+        self.assertEqual(aligner.getQueueStatus(1).queue_size, 1)
+
+        aligner.add(self.create_msg(Msg1, 6, 4), 0)
+        aligner.dispatchMessages()
+        self.assertEqual(self.callback_content, [1, 2, 4, 3])
+
+    def test_dispatch_message_at_predicted_timestamp(self):
+        aligner = InputAligner(self.timeout, filters=[SimpleFilter(), SimpleFilter()])
+        for i in range(2):
+            aligner.registerCallback(i, self.callback)
+        aligner.setInputPeriod(0, Duration(nanoseconds=2000000))
+        aligner.add(self.create_msg(Msg1, 3, 1), 0)
+        aligner.add(self.create_msg(Msg2, 5, 2), 1)
+        aligner.dispatchMessages()
+        self.assertEqual(self.callback_content, [1, 2])
+
     def test_reconnect_input_disconnects_old_upstream(self):
         f0, f1, f2 = SimpleFilter(), SimpleFilter(), SimpleFilter()
         aligner = InputAligner(self.timeout)

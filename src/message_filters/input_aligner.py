@@ -372,7 +372,12 @@ class InputAligner:
         :rtype: bool
         """
         timestamps = [queue.first_timestamp() for queue in self.event_queues]
-        idx = min(range(len(timestamps)), key=lambda i: timestamps[i].nanoseconds)
+        # An empty queue predicts the next stamp. A message at that same
+        # stamp can be dispatched without violating timestamp order.
+        idx = min(
+            range(len(timestamps)),
+            key=lambda i: (timestamps[i].nanoseconds, not self.event_queues[i].events),
+        )
         queue = self.event_queues[idx]
         if queue.events:
             stamp, msg = queue.pop_first()
